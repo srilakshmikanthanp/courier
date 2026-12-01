@@ -5,11 +5,7 @@ import com.srilakshmikanthanp.replica.outbox.backfill.BackfillJobStepRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.transaction.support.TransactionOperations;
 
-import java.util.ArrayList;
-import java.util.Collection;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 @RequiredArgsConstructor
@@ -36,21 +32,6 @@ public class BackfillJobStepSpringRepository implements BackfillJobStepRepositor
     step.setCheckpoint(entity.getCheckpoint());
     step.setCompletedAt(entity.getCompletedAt());
     return step;
-  }
-
-  @Override
-  public Map<Long, List<BackfillJobStep>> findUnfinishedStepsForShare(Collection<Long> destinationIds) {
-    if (destinationIds.isEmpty()) {
-      return Map.of();
-    }
-
-    Map<Long, List<BackfillJobStep>> stepsByDestination = new HashMap<>();
-
-    for (UnfinishedStep unfinished : jpaRepository.findUnfinishedForShare(destinationIds)) {
-      stepsByDestination.computeIfAbsent(unfinished.getDestinationId(), id -> new ArrayList<>()).add(toModel(unfinished.getStep()));
-    }
-
-    return stepsByDestination;
   }
 
   @Override

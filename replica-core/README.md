@@ -81,20 +81,8 @@ EventContext context = EventContext.builder()
 returns the result and the event to send to each destination station:
 
 ```java
-BackfillPolicy backfillPolicy = CursorBackfillPolicy.builder(backfillJobStepRepository, backfillRegistry, cursorCodec)
-  .backfill(CategoryUpserted.class, CategoryCursor.class)
-    .affectedBy(CategoryUpserted.class, CategoryUpserted::code, CategoryCursor::lastCode)
-    .affectedBy(CategoryDeleted.class, CategoryDeleted::code, CategoryCursor::lastCode)
-    .done()
-  .backfill(ProductUpserted.class, ProductCursor.class)
-    .affectedBy(ProductUpserted.class, ProductUpserted::id, ProductCursor::lastId, Long::compare)
-    .affectedBy(ProductDeleted.class, ProductDeleted::id, ProductCursor::lastId, Long::compare)
-    .done()
-  .build();
-
 OutboxTransactionExecutor outboxExecutor = new OutboxTransactionExecutor(
   outboxRepository,
-  backfillPolicy,
   transactionExecutor,
   replicationGate,
   context.eventRegistry(),
@@ -103,7 +91,7 @@ OutboxTransactionExecutor outboxExecutor = new OutboxTransactionExecutor(
 
 Product saved = outboxExecutor.execute(() -> {
   Product product = productRepository.upsert(input);
-  ProductUpserted event = new ProductUpserted(product.sku(), product.name(), product.price());
+  ProductUpserted event = ProductUpserted.of(product);
   Map<Long, ProductUpserted> eventsByDestination = Map.of(1L, event, 2L, event);
   return new TransactionalOperationResult<>(product, eventsByDestination);
 }).result();
@@ -116,31 +104,19 @@ The executor runs your operation in a transaction with the gate held shared. Wor
 operation, not before it, so a station added by a backfill job is seen by every write that starts after the job is
 created.
 
-The `BackfillPolicy` decides what a write does with its events for a destination that is being backfilled:
+Writes keep running while a station is backfilled, and every event is sent. A row can therefore reach the station
+twice, once live and once copied, and a live event can arrive before the copy of its row. That is safe when events
+follow these rules:
 
-- `CursorBackfillPolicy` lets writes run. An event is skipped if the backfill has not reached its row yet, because the
-  backfill will copy that row later. Other events are sent as usual. See `affectedBy` below, and
-  [docs/outbox/backfill/cursor-backfill-policy.md](docs/outbox/backfill/cursor-backfill-policy.md) for why writes need not wait for the backfill.
-- `BlockingBackfillPolicy` rejects the write with `DestinationNotReadyException` until the backfill finishes. It needs no
-  `affectedBy`, so use it when your events are hard to map to row keys.
-- Your own implementation, for any other rule. It runs inside the write's transaction, before the events go to the
-  outbox.
-
-The policy also decides which jobs can run together, in `validate`. `CursorBackfillPolicy` rejects a job with
-`BackfillAlreadyRunningException` if the destination already has an unfinished step of one of its event types, because
-it checks events against one cursor per type. `BlockingBackfillPolicy` accepts it, so for example two jobs can copy
-different subsets of the same event type at once.
-
-For `CursorBackfillPolicy`, name each backfilled event with the cursor class its source uses, then use `affectedBy` to list
-the live events that change the rows that source copies, including the backfilled event itself. `done()` throws if the
-backfilled event is missing, and `build()` throws if an event registered for backfill has no rules. For each one, give how to read the row key from the event and from the cursor. An event
-whose key is greater than the cursor's is skipped, because the backfill will copy that row later. Keys are compared in
-natural order, or with a comparator such as `Long::compare`. For other cases, such as keys made of several columns,
-pass a `CursorEventPredicate` instead.
-
-The comparison must order keys exactly as the source's `ORDER BY` does. Strings compare by character code in Java, but
-many database collations ignore case or accents, so order string keys with a binary collation in the source, or page by
-a numeric key.
+- **Each event carries a row's full current state**, not a change. `ProductUpserted(sku, category, name, price, tags)`,
+  not `ProductRenamed(sku, name)` or `ProductTagAdded(sku, tag)`. Applying it creates the row or overwrites it.
+- **Embed the rows an event refers to**, such as the product's category and tags, so the station can apply it before
+  it has them. Their own events still keep them up to date.
+- **Lock what you read into an event with `FOR SHARE`**, in the write and in the backfill source. A concurrent write to
+  those rows then commits before the read, or waits until the event is in the outbox, so for each row the events land
+  in the outbox in the order the changes happened.
+- **Handlers upsert by key, and a delete of a row that isn't there does nothing.** A row that was deleted before the
+  backfill reached it is never copied, but its delete still arrives.
 
 ## 6. Publish the outbox
 
@@ -208,7 +184,7 @@ public class ProductEventSource implements EventSource<ProductUpserted, ProductC
   @Override
   public EventBatch<ProductUpserted, ProductCursor> getNextBatch(BackfillJob job, @Nullable ProductCursor cursor, int limit) {
     long afterId = cursor != null ? cursor.lastId() : 0;
-    List<Product> rows = productRepository.findAllAfterId(afterId, limit);
+    List<Product> rows = productRepository.findAllAfterIdForShare(afterId, limit);
     List<ProductUpserted> events = rows.stream().map(ProductUpserted::from).toList();
     long lastId = rows.isEmpty() ? afterId : rows.getLast().id();
     return new EventBatch<>(events, new ProductCursor(lastId), rows.size() == limit);
@@ -222,8 +198,10 @@ public class ProductEventSource implements EventSource<ProductUpserted, ProductC
 ```
 
 - Page by a stable key (usually the ID). Return `hasMore = false` on the last batch.
-- Read the rows without locking them (no `FOR SHARE` or `FOR UPDATE`). The runner locks the step before calling
-  the source, and a write holding a row lock may be waiting for that step lock.
+- Read the rows with `FOR SHARE`, and the rows the events embed too. The runner calls the source in the transaction
+  that writes the batch to the outbox, so a write to those rows either commits first and is copied, or waits and is
+  sent after the copy.
+- Return full-state events, the same ones live writes send (see section 5).
 - Run the backfill at READ COMMITTED, so a batch sees every change committed before it locked the step.
 - Provide a `CursorCodec` that turns a cursor into the stored checkpoint string and back.
 
@@ -240,8 +218,7 @@ BackfillJobService backfillJobService = new BackfillJobService(
   replicationGate,
   backfillJobRepository,
   backfillJobStepRepository,
-  context.eventRegistry(),
-  backfillPolicy
+  context.eventRegistry()
 );
 
 BackfillJob job = backfillJobService.create(stationId, plan).job();
@@ -267,7 +244,8 @@ runner.run(job.getId());
 ```
 
 Pass the event types an event depends on after it, such as `CategoryUpserted` for `ProductUpserted` whose rows point
-at categories. The planner copies those first, in any order they are added.
+at categories. The planner copies those first, in any order they are added. When events embed what they refer to,
+the order does not affect the result, but listing dependencies still copies parents before the rows that use them.
 
 A job can be created at any time, not only when a station is added, for example to copy a new event type to a station
 that is already receiving changes. Creating it takes the gate exclusively, so call it in the same transaction that

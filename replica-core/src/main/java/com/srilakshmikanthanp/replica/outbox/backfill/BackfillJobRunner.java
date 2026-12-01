@@ -16,11 +16,13 @@ import java.util.List;
  * call many times at once for the same job, from one server or several: only one call writes each
  * batch.
  * <p>
- * Each batch runs in its own transaction, which first locks the step until commit. Only then does it read the batch
- * from the source, so a write that changes the step's rows never decides against the checkpoint while the batch reads
- * them and moves it. If the step is no longer at the checkpoint this call last saw, another call has moved it, so this
- * one stops without writing anything. Otherwise the batch's outbox rows
- * and the new checkpoint (completed on the last batch) commit together.
+ * Each batch runs in its own transaction, which first locks the step until commit, so only one call reads and writes
+ * it. If the step is no longer at the checkpoint this call last saw, another call has moved it, so this one stops
+ * without writing anything. Otherwise the batch's outbox rows and the new checkpoint (completed on the last batch)
+ * commit together.
+ * <p>
+ * Live writes keep running and their events are sent as usual. The source locks the rows it reads (see
+ * {@link EventSource}), so for each row the copy and the live events land in the outbox in the order they happened.
  * <p>
  * Run it at READ COMMITTED, so the rows read after the lock include every change committed before it.
  * <p>

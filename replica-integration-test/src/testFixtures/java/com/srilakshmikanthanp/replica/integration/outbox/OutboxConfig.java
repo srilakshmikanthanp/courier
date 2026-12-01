@@ -7,7 +7,6 @@ import com.srilakshmikanthanp.replica.event.EventRegistry;
 import com.srilakshmikanthanp.replica.event.EventSerializer;
 import com.srilakshmikanthanp.replica.outbox.OutboxRepository;
 import com.srilakshmikanthanp.replica.outbox.OutboxTransactionExecutor;
-import com.srilakshmikanthanp.replica.outbox.backfill.CursorBackfillPolicy;
 import com.srilakshmikanthanp.replica.spring.outbox.OutboxJpaRepository;
 import com.srilakshmikanthanp.replica.spring.outbox.OutboxSpringRepository;
 import org.springframework.context.annotation.Bean;
@@ -24,13 +23,12 @@ public class OutboxConfig {
   @Bean
   OutboxTransactionExecutor outboxTransactionExecutor(
     OutboxRepository outboxRepository,
-    CursorBackfillPolicy cursorBackfillPolicy,
     TransactionExecutor transactionExecutor,
     ReplicationGate replicationGate,
     EventRegistry eventRegistry,
     EventSerializer eventSerializer
   ) {
-    return new OutboxTransactionExecutor(outboxRepository, cursorBackfillPolicy, transactionExecutor, replicationGate, eventRegistry, eventSerializer);
+    return new OutboxTransactionExecutor(outboxRepository, transactionExecutor, replicationGate, eventRegistry, eventSerializer);
   }
 
   @Bean

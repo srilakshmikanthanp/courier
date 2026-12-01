@@ -8,18 +8,12 @@ import com.srilakshmikanthanp.replica.event.EventSerializer;
 import com.srilakshmikanthanp.replica.outbox.OutboxRepository;
 import com.srilakshmikanthanp.replica.outbox.backfill.*;
 import com.srilakshmikanthanp.replica.playground.category.replication.CategoryEventSource;
-import com.srilakshmikanthanp.replica.playground.category.replication.event.CategoryDeleted;
 import com.srilakshmikanthanp.replica.playground.category.replication.event.CategoryUpserted;
 import com.srilakshmikanthanp.replica.playground.product.replication.ProductEventSource;
-import com.srilakshmikanthanp.replica.playground.product.replication.ProductTagEventSource;
-import com.srilakshmikanthanp.replica.playground.product.replication.event.ProductDeleted;
-import com.srilakshmikanthanp.replica.playground.product.replication.event.ProductTagAdded;
-import com.srilakshmikanthanp.replica.playground.product.replication.event.ProductTagRemoved;
 import com.srilakshmikanthanp.replica.playground.product.replication.event.ProductUpserted;
 import com.srilakshmikanthanp.replica.playground.replication.Master;
 import com.srilakshmikanthanp.replica.playground.replication.ReplicationProperties;
 import com.srilakshmikanthanp.replica.playground.tag.replication.TagEventSource;
-import com.srilakshmikanthanp.replica.playground.tag.replication.event.TagDeleted;
 import com.srilakshmikanthanp.replica.playground.tag.replication.event.TagUpserted;
 import com.srilakshmikanthanp.replica.spring.outbox.backfill.BackfillJobJpaRepository;
 import com.srilakshmikanthanp.replica.spring.outbox.backfill.BackfillJobSpringRepository;
@@ -52,37 +46,12 @@ public class BackfillConfig {
     CategoryEventSource categoryEventSource,
     TagEventSource tagEventSource,
     ProductEventSource productEventSource,
-    ProductTagEventSource productTagEventSource,
     EventRegistry eventRegistry
   ) {
     return BackfillRegistry.builder(eventRegistry)
       .register(CategoryUpserted.class, categoryEventSource)
       .register(TagUpserted.class, tagEventSource)
       .register(ProductUpserted.class, productEventSource)
-      .register(ProductTagAdded.class, productTagEventSource)
-      .build();
-  }
-
-  @Bean
-  CursorBackfillPolicy cursorBackfillPolicy(BackfillJobStepRepository steps, BackfillRegistry backfillRegistry, JsonCursorCodec cursorCodec) {
-    return CursorBackfillPolicy.builder(steps, backfillRegistry, cursorCodec)
-      .backfill(CategoryUpserted.class, KeyCursor.class)
-        .affectedBy(CategoryUpserted.class, CategoryUpserted::code, KeyCursor::last)
-        .affectedBy(CategoryDeleted.class, CategoryDeleted::code, KeyCursor::last)
-        .done()
-      .backfill(TagUpserted.class, KeyCursor.class)
-        .affectedBy(TagUpserted.class, TagUpserted::name, KeyCursor::last)
-        .affectedBy(TagDeleted.class, TagDeleted::name, KeyCursor::last)
-        .done()
-      .backfill(ProductUpserted.class, KeyCursor.class)
-        .affectedBy(ProductUpserted.class, ProductUpserted::sku, KeyCursor::last)
-        .affectedBy(ProductDeleted.class, ProductDeleted::sku, KeyCursor::last)
-        .done()
-      .backfill(ProductTagAdded.class, KeyCursor.class)
-        .affectedBy(ProductTagAdded.class, ProductTagAdded::productSku, KeyCursor::last)
-        .affectedBy(ProductTagRemoved.class, ProductTagRemoved::productSku, KeyCursor::last)
-        .affectedBy(ProductDeleted.class, ProductDeleted::sku, KeyCursor::last)
-        .done()
       .build();
   }
 
@@ -91,8 +60,7 @@ public class BackfillConfig {
     return BackfillPlan.planner()
       .addEvent(CategoryUpserted.class)
       .addEvent(TagUpserted.class)
-      .addEvent(ProductUpserted.class, CategoryUpserted.class)
-      .addEvent(ProductTagAdded.class, ProductUpserted.class, TagUpserted.class)
+      .addEvent(ProductUpserted.class, CategoryUpserted.class, TagUpserted.class)
       .plan();
   }
 
@@ -102,10 +70,9 @@ public class BackfillConfig {
     ReplicationGate replicationGate,
     BackfillJobRepository jobs,
     BackfillJobStepRepository steps,
-    EventRegistry eventRegistry,
-    CursorBackfillPolicy cursorBackfillPolicy
+    EventRegistry eventRegistry
   ) {
-    return new BackfillJobService(transactionExecutor, replicationGate, jobs, steps, eventRegistry, cursorBackfillPolicy);
+    return new BackfillJobService(transactionExecutor, replicationGate, jobs, steps, eventRegistry);
   }
 
   @Bean
