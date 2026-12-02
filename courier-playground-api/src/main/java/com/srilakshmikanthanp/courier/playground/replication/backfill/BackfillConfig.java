@@ -23,9 +23,9 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@Master
 @Configuration
 public class BackfillConfig {
+  @Master
   @Bean
   JsonCursorCodec jsonCursorCodec(ObjectMapper objectMapper) {
     return new JsonCursorCodec(objectMapper);
@@ -41,6 +41,7 @@ public class BackfillConfig {
     return new BackfillJobStepSpringRepository(jpa, transactionTemplate);
   }
 
+  @Master
   @Bean
   BackfillRegistry backfillRegistry(
     CategoryEventSource categoryEventSource,
@@ -55,6 +56,7 @@ public class BackfillConfig {
       .build();
   }
 
+  @Master
   @Bean
   BackfillPlan backfillPlan() {
     return BackfillPlan.planner()
@@ -64,6 +66,7 @@ public class BackfillConfig {
       .plan();
   }
 
+  @Master
   @Bean
   BackfillJobService backfillJobService(
     TransactionExecutor transactionExecutor,
@@ -75,6 +78,7 @@ public class BackfillConfig {
     return new BackfillJobService(transactionExecutor, replicationGate, jobs, steps, eventRegistry);
   }
 
+  @Master
   @Bean
   BackfillJobRunner backfillJobRunner(
     BackfillJobRepository jobs,
