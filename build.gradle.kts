@@ -1,7 +1,7 @@
-configure(subprojects.filter { it.name != "replica-playground-web" }) {
+configure(subprojects.filter { it.name != "courier-playground-web" }) {
   apply(plugin = "java-library")
 
-  group = "com.srilakshmikanthanp.replica"
+  group = "com.srilakshmikanthanp.courier"
   version = "0.1.0-SNAPSHOT"
 
   repositories {

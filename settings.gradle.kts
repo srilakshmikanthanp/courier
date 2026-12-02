@@ -1,3 +1,3 @@
-rootProject.name = "replica"
+rootProject.name = "courier"
 
-include("replica-core", "replica-spring-jpa", "replica-integration-test", "replica-playground-api", "replica-playground-web")
+include("courier-core", "courier-spring-jpa", "courier-integration-test", "courier-playground-api", "courier-playground-web")

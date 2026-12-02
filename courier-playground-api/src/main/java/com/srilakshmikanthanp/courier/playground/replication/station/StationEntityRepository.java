@@ -1,0 +1,13 @@
+package com.srilakshmikanthanp.courier.playground.replication.station;
+
+import com.srilakshmikanthanp.courier.spring.station.StationEntity;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
+
+public interface StationEntityRepository extends Repository<StationEntity, Long> {
+  @Modifying
+  @Query("DELETE FROM CourierStation s WHERE s.id = :id")
+  void deleteById(@Param("id") long id);
+}

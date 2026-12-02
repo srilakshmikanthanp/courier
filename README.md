@@ -1,6 +1,6 @@
-# Replica
+# Courier
 
-Replica is a Java library for replicating events (changes) from one application to others.
+Courier is a Java library for replicating events (changes) from one application to others.
 
 Applications exchange events rather than database records, so the source and destination can use the same or different
 schemas. Each application handles incoming events with its own event handlers.
@@ -35,18 +35,18 @@ The source writes each event to an outbox in the same transaction as the change.
 through its inbox and applies them in order. Delivery is at least once.
 
 If a destination needs the existing data, such as one added later, you can start a backfill job. It copies the data,
-converting each record into an event and writing it to the outbox. See the [`replica-core` guide](replica-core/README.md) for how it works.
+converting each record into an event and writing it to the outbox. See the [`courier-core` guide](courier-core/README.md) for how it works.
 
 It comes with a runnable playground: a master and slaves on local H2 databases, and a web app to change data and watch
 it arrive.
 
 ## Modules
 
-- [`replica-core`](replica-core): The core replication library
-- [`replica-spring-jpa`](replica-spring-jpa): Spring Data JPA implementation of the core interfaces
-- [`replica-integration-test`](replica-integration-test): Integration tests on H2 databases
-- [`replica-playground-api`](replica-playground-api): Playground with a master and slave on H2 databases
-- [`replica-playground-web`](replica-playground-web): Playground web app to interact with the master and slaves
+- [`courier-core`](courier-core): The core library: events, outbox, inbox and backfill
+- [`courier-spring-jpa`](courier-spring-jpa): Spring Data JPA implementation of the core interfaces
+- [`courier-integration-test`](courier-integration-test): Integration tests on H2 databases
+- [`courier-playground-api`](courier-playground-api): Playground with a master and slave on H2 databases
+- [`courier-playground-web`](courier-playground-web): Playground web app to interact with the master and slaves
 
 ## Running the playground
 
