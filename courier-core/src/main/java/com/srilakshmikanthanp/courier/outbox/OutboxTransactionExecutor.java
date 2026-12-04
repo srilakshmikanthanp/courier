@@ -22,7 +22,7 @@ public class OutboxTransactionExecutor {
   public <R, E extends Event> OutboxTransactionResult<R> execute(
     TransactionalOperation<R, E> operation
   ) {
-    return transactionExecutor.execute(() -> {
+    return transactionExecutor.executeInNewTransaction(() -> {
       List<Outbox> outboxes = new ArrayList<>();
 
       replicationGate.enterShared();

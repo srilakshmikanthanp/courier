@@ -77,7 +77,7 @@ EventContext context = EventContext.builder()
 
 ## 5. Write business changes and events together
 
-`OutboxTransactionExecutor` runs your operation and stores the events in the same transaction. Your operation
+`OutboxTransactionExecutor` runs your operation and stores the events in the same new transaction. Your operation
 returns the result and the event to send to each destination station:
 
 ```java
@@ -97,8 +97,9 @@ Product saved = outboxExecutor.execute(() -> {
 }).result();
 ```
 
-Each map entry is one message: destination station ID → event. A station that isn't in the map gets nothing. If a
-transaction is already open, the executor joins it.
+Each map entry is one message: destination station ID → event. A station that isn't in the map gets nothing. Call
+it outside a transaction: it opens its own and throws if one is already open, so put every write that must commit with
+the events inside the operation. When `execute` returns, the writes and the events are committed.
 
 The executor runs your operation in a transaction with the gate held shared. Work out the destinations inside the
 operation, not before it, so a station added by a backfill job is seen by every write that starts after the job is

@@ -1,5 +1,6 @@
 package com.srilakshmikanthanp.courier.integration.outbox;
 
+import com.srilakshmikanthanp.courier.database.transaction.TransactionExecutor;
 import com.srilakshmikanthanp.courier.event.EventSerializer;
 import com.srilakshmikanthanp.courier.integration.IntegrationTest;
 import com.srilakshmikanthanp.courier.integration.station.TestStationService;
@@ -14,6 +15,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @IntegrationTest(TestUserConfig.class)
 class OutboxTransactionExecutorTest {
@@ -28,6 +31,9 @@ class OutboxTransactionExecutorTest {
 
   @Autowired
   private OutboxRepository outboxRepository;
+
+  @Autowired
+  private TransactionExecutor transactionExecutor;
 
   @Test
   void shouldWriteOneRowForEachDestination() {
@@ -49,5 +55,14 @@ class OutboxTransactionExecutorTest {
     Outbox row = outboxRepository.findUnpublished(station.getId(), 10).getFirst();
     assertEquals(TestUserCreatedEvent.TYPE, row.getEventType());
     assertEquals(eventSerializer.serialize(TestUserCreatedEvent.of(user)), row.getPayload());
+  }
+
+  @Test
+  void shouldThrowWhenTransactionIsAlreadyOpen() {
+    Station station = testStationService.create("station");
+
+    transactionExecutor.run(() -> assertThrows(IllegalStateException.class, () -> testUserService.createAndBroadcast("carol", station.getId())));
+
+    assertTrue(outboxRepository.findUnpublished(station.getId(), 10).isEmpty());
   }
 }
