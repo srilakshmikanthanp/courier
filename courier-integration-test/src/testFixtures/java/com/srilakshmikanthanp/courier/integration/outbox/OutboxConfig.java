@@ -5,6 +5,7 @@ import com.srilakshmikanthanp.courier.database.gate.ReplicationGate;
 import com.srilakshmikanthanp.courier.database.transaction.TransactionExecutor;
 import com.srilakshmikanthanp.courier.event.EventRegistry;
 import com.srilakshmikanthanp.courier.event.EventSerializer;
+import com.srilakshmikanthanp.courier.outbox.DefaultOutboxTransactionExecutor;
 import com.srilakshmikanthanp.courier.outbox.OutboxRepository;
 import com.srilakshmikanthanp.courier.outbox.OutboxTransactionExecutor;
 import com.srilakshmikanthanp.courier.spring.outbox.OutboxJpaRepository;
@@ -28,7 +29,7 @@ public class OutboxConfig {
     EventRegistry eventRegistry,
     EventSerializer eventSerializer
   ) {
-    return new OutboxTransactionExecutor(outboxRepository, transactionExecutor, replicationGate, eventRegistry, eventSerializer);
+    return new DefaultOutboxTransactionExecutor(outboxRepository, transactionExecutor, replicationGate, eventRegistry, eventSerializer);
   }
 
   @Bean
